@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-P1B0EQShDgjKoY1H6yu3QOUwLFFYhgwWCpS3VEMnMpI=' 'sha256-1oGff4nSklTbXQEiQB2Ak7qiExFp1Wr+W2yQPWihU/Y=' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://ddlyuiiiaxsgpinxtucx.supabase.co; connect-src https://ddlyuiiiaxsgpinxtucx.supabase.co wss://ddlyuiiiaxsgpinxtucx.supabase.co; media-src 'self' blob:; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-8mgi5rxK4wb8B+E1rwX8yT3vEqMX/CHkJtCJvm6F2O8=' 'sha256-18rqi9PG6FwzBIfBLrhjNM9G3K+pD5z+BJ2IgX3KHtk=' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://ddlyuiiiaxsgpinxtucx.supabase.co; connect-src https://ddlyuiiiaxsgpinxtucx.supabase.co wss://ddlyuiiiaxsgpinxtucx.supabase.co; media-src 'self' blob:; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; upgrade-insecure-requests">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
@@ -1159,6 +1159,10 @@ button.count::after{top:50%;transform:translateY(-50%)}
     // T-47 Send home: the coordinator (own site) or HR ends a provider's day now. Same checks as the provider's own
     // sign-off: nobody with them or offered to them, notes done. The day counts as signed off (confirmed by staff).
     sendHome: function (state, a, ctx, date) {
+      // T-47, widened in T-52: the coordinator (own site) or HR ends a provider's day. The provider may have left
+      // earlier (a.at, default now) and may still have members: each one either left too ('left') or is still here
+      // ('stays', back on the waiting list). Open offers are cancelled. Notes not done do not block: the provider
+      // still owes them, and VTrack check shows it. The day counts as signed off, confirmed by staff.
       var p = provider(state, a.providerId);
       if (!p) return fail('NOT_FOUND', { what: 'provider', id: a.providerId });
       var sh = shiftFor(state, p.id, date);
@@ -1166,26 +1170,74 @@ button.count::after{top:50%;transform:translateY(-50%)}
         return fail('ALREADY_SIGNED_OFF', { providerName: p.name, status: sh.status, at: timeLabel(sh.signedOffAt != null ? sh.signedOffAt : sh.clockOutAt) });
       }
       if (!isClockedIn(sh)) return fail('NOT_CLOCKED_IN', { providerName: p.name });
-      var co = checkout(state, p.id, date, ctx.now);
-      if (!co.ready) {
-        return fail('NOT_READY', {
-          providerName: p.name,
-          active: co.active.map(idOf), offers: co.offers.map(idOf), missingNotes: co.missingNotes.map(idOf)
-        });
-      }
-      var upd = withFields(sh, { status: 'signed_off', clockOutAt: ctx.now, signedOffAt: ctx.now, sentHome: true, sentHomeBy: ctx.by });
-      return done([{ col: 'shifts', id: upd.id, doc: upd }], makeEvent(ctx, date, 'sentHome', { siteId: sh.siteId, providerId: p.id }));
+      var at = a.at == null ? ctx.now : a.at;
+      if (typeof at !== 'number' || !isFinite(at)) return fail('INVALID', { field: 'at' });
+      if (at > ctx.now + 60000) return fail('IN_FUTURE', { at: timeLabel(at) });
+      if (dateKey(at) !== sh.date) return fail('OTHER_DAY', { date: sh.date });
+      if (at <= sh.clockInAt) return fail('IN_AFTER_OUT', { clockIn: timeLabel(sh.clockInAt), clockOut: timeLabel(at) });
+      var choices = a.members && typeof a.members === 'object' ? a.members : {};
+      var mine = arr(state.assignments).filter(function (x) { return x.providerId === p.id && x.date === sh.date; });
+      var active = mine.filter(function (x) { return x.status === 'active'; });
+      var offers = mine.filter(function (x) { return x.status === 'offered'; });
+      var undecided = active.filter(function (x) { return choices[x.id] !== 'left' && choices[x.id] !== 'stays'; });
+      if (undecided.length) return fail('NOT_READY', { providerName: p.name, active: undecided.map(idOf), offers: [], missingNotes: [] });
+      // member time can never run past paid time
+      var clash = null;
+      mine.forEach(function (x) {
+        if (clash) return;
+        if (x.status === 'active' && x.acceptedAt > at) clash = { memberName: memberName(state, x.memberId), at: timeLabel(x.acceptedAt), kind: 'start' };
+        if (x.status === 'ended' && x.endedAt > at) clash = { memberName: memberName(state, x.memberId), at: timeLabel(x.endedAt), kind: 'end' };
+      });
+      if (clash) return fail('VISIT_OUTSIDE', clash);
+      var by = ctx.by == null ? null : ctx.by, writes = [], changes = [];
+      active.forEach(function (x) {
+        var left = choices[x.id] === 'left';
+        var o = withFields(x, left
+          ? { status: 'ended', endedAt: at, endReason: 'member_left', endMethod: 'coordinator_reported', leaveReason: 'went_home', endedBy: by }
+          : { status: 'ended', endedAt: at, endReason: 'provider_left', endedBy: by });
+        writes.push({ col: 'assignments', id: o.id, doc: o }); changes.push({ id: x.id, status: 'active' });
+        if (left) {
+          var others = currentAssignments(state, x.memberId, x.date).filter(function (y) { return y.id !== x.id; });
+          var ci = openCheckin(state, x.memberId, x.date);
+          if (!others.length && ci) { var c = withFields(ci, { checkedOutAt: at }); writes.push({ col: 'checkins', id: c.id, doc: c }); changes.push({ checkinId: ci.id }); }
+        }
+      });
+      offers.forEach(function (x) {
+        var o = withFields(x, { status: 'withdrawn', endedAt: ctx.now, endReason: 'provider_left', endedBy: by });
+        writes.push({ col: 'assignments', id: o.id, doc: o }); changes.push({ id: x.id, status: 'offered' });
+      });
+      var notesOwed = mine.filter(function (x) { return (x.status === 'ended' || x.status === 'active') && !x.notesCompleted; }).length;
+      var upd = withFields(sh, { status: 'signed_off', clockOutAt: at, signedOffAt: at, sentHome: true, sentHomeBy: by, sentHomeAt: ctx.now,
+        sentHomeChanges: changes.length ? changes : null, notesOwedAtSendHome: notesOwed || null });
+      writes.unshift({ col: 'shifts', id: upd.id, doc: upd });
+      return done(writes, makeEvent(ctx, date, 'sentHome', { siteId: sh.siteId, providerId: p.id, at: at, early: at < ctx.now - 5 * 60000 }));
     },
 
-    // T-47: undo a Send home within 10 minutes (a wrong tap). The day is open again as before.
+    // T-47: undo a Send home within 10 minutes (a wrong tap). The day is open again as before, and any visits it
+    // ended or offers it cancelled come back, unless the member has since been given to someone else.
     undoSendHome: function (state, a, ctx, date) {
       var p = provider(state, a.providerId);
       if (!p) return fail('NOT_FOUND', { what: 'provider', id: a.providerId });
       var sh = shiftFor(state, p.id, date);
       if (!sh || !sh.sentHome || sh.status !== 'signed_off') return fail('NOTHING_TO_DO', { providerName: p.name, date: date });
-      if (ctx.now > sh.signedOffAt + SEND_HOME_UNDO_MIN * 60000) return fail('UNDO_EXPIRED', { providerName: p.name, minutes: SEND_HOME_UNDO_MIN });
-      var upd = withFields(sh, { status: 'clocked_in', clockOutAt: null, signedOffAt: null, sentHome: null, sentHomeBy: null });
-      return done([{ col: 'shifts', id: upd.id, doc: upd }], makeEvent(ctx, date, 'undoSendHome', { siteId: sh.siteId, providerId: p.id }));
+      var sentAt = sh.sentHomeAt != null ? sh.sentHomeAt : sh.signedOffAt;
+      if (ctx.now > sentAt + SEND_HOME_UNDO_MIN * 60000) return fail('UNDO_EXPIRED', { providerName: p.name, minutes: SEND_HOME_UNDO_MIN });
+      var writes = [], blocked = null;
+      arr(sh.sentHomeChanges).forEach(function (c) {
+        if (blocked) return;
+        if (c.id) {
+          var x = findById(state.assignments, c.id); if (!x) return;
+          var again = currentAssignments(state, x.memberId, x.date).filter(function (y) { return y.id !== x.id; });
+          if (again.length) { blocked = memberName(state, x.memberId); return; }
+          writes.push({ col: 'assignments', id: x.id, doc: withFields(x, { status: c.status, endedAt: null, endReason: null, endMethod: null, leaveReason: null, endedBy: null }) });
+        } else if (c.checkinId) {
+          var ci = findById(state.checkins, c.checkinId); if (ci) writes.push({ col: 'checkins', id: ci.id, doc: withFields(ci, { checkedOutAt: null }) });
+        }
+      });
+      if (blocked) return fail('NOT_UNDOABLE', { memberName: blocked });
+      var upd = withFields(sh, { status: 'clocked_in', clockOutAt: null, signedOffAt: null, sentHome: null, sentHomeBy: null, sentHomeAt: null, sentHomeChanges: null, notesOwedAtSendHome: null });
+      writes.unshift({ col: 'shifts', id: upd.id, doc: upd });
+      return done(writes, makeEvent(ctx, date, 'undoSendHome', { siteId: sh.siteId, providerId: p.id }));
     },
 
     // ---------- step 3 ----------
@@ -3372,7 +3424,10 @@ en:{
   nwmLead:'Your coordinator started this visit for you.', nwmBtn:'Not with me', nwmDone:'{first} is back on the waiting list. Tell your coordinator.', nwmHelp:'Tap within {n} minutes if {first} is not with you.',
   ev_startedByStaff:'{provider} started with {member} (by coordinator)', ev_notWithMe:'{provider}: {member} was not with them — back to waiting', al_startedByStaff:'{who} started {member} with {provider}', al_notWithMe:'{who} said {member} was not with them',
   cfOpenAtClose:'{members} was still with {first} at {cut} in the app, so the app can’t tell when {first} left. Ask {first} or check the sign-out sheet, then enter the time.',
-  st_signed_off:'Signed off {time}', st_sent_home:'Sent home {time}', shBtn:'Send {first} home', shTitle:'Send {name} home?', shLead:'{first} has no member right now. {first}’s day ends now, at {time}, and counts as signed off. {first} gets a notice on the phone.', shGo:'Send home', shDone:'{first} is signed off for today.', shUndo:'Undo', shUndone:'{first} is clocked in again.', shNotice:'Your coordinator signed you off for today at {time}. You can go home. If this is wrong, tell your coordinator.', ev_sentHome:'{provider} was sent home', ev_undoSendHome:'Send home was undone for {provider}', al_sentHome:'{who} sent {provider} home', al_undoSendHome:'{who} undid Send home for {provider}', err_UNDO_EXPIRED:'Too late to undo. Use Edit times instead.', opt_signed_off:'Signed off for today', inOut:'{start} – {end}',
+  st_signed_off:'Signed off {time}', st_sent_home:'Sent home {time}', shBtn:'Send {first} home', shTitle:'Send {name} home?', shLead:'{first}’s day ends at the time below and counts as signed off. {first} gets a notice on the phone.',
+  shWhen:'When did {first} leave?', shWhenHelp:'Change it if {first} left earlier. Between {from} and now.', shMembers:'Still with {first} in the app', shLeftToo:'Left too', shStays:'Still here', shChoose:'Choose for each member: did they leave too, or are they still here?',
+  shStaysHelp:'Still here: the visit ends when {first} left and the member goes back to Waiting.', shOffers:'Offers to {first} that will be cancelled: {members}.', shNotes:'{first} has not done notes for: {members}. {first} still owes them (VTrack check shows it).',
+  err_shNeedTime:'Enter the time {first} left.', shGo:'Send home', shDone:'{first} is signed off for today.', shUndo:'Undo', shUndone:'{first} is clocked in again.', shNotice:'Your coordinator signed you off for today at {time}. You can go home. If this is wrong, tell your coordinator.', ev_sentHome:'{provider} was sent home', ev_undoSendHome:'Send home was undone for {provider}', al_sentHome:'{who} sent {provider} home', al_undoSendHome:'{who} undid Send home for {provider}', err_UNDO_EXPIRED:'Too late to undo. Use Edit times instead.', opt_signed_off:'Signed off for today', inOut:'{start} – {end}',
   notesMissingPill:'Notes missing: {n}', notesDonePill:'Notes done',
   ev_notes_done:'{provider} finished notes for {member}', ev_notes_undone:'{provider} unticked notes for {member}', ev_signOff:'{provider} signed off',
   err_ALREADY_SIGNED_OFF:'You already signed off today. Ask your coordinator if you need to work again.',
@@ -6067,13 +6122,13 @@ function coordView(){
     })).join('');
     const giveBtn = d.clockedIn && pv.room > 0 && b.waiting.some(w => (w.need === 2 ? w.open > 0 : !w.offer)) ? `<button class="btn btn-sm" data-act="pickMemberOpen" data-id="${esc(p.id)}">${esc(t('giveMember',{first:first(p.name)}))}</button>` : '';
     // T-47: Send home when nobody is with them or offered to them; Undo for 10 minutes after
-    const homeBtn = pv.state === 'free' && !pv.notesMissing && etCan(p.id) ? `<button class="btn btn-sm" data-act="shOpen" data-id="${esc(p.id)}" aria-label="${esc(t('shBtn',{first:p.name}))}">${esc(t('shBtn',{first:first(p.name)}))}</button>` : '';
-    const undoBtn = d.shift && d.shift.sentHome && d.shift.status === 'signed_off' && now - d.shift.signedOffAt <= E.SEND_HOME_UNDO_MIN * 60000 && etCan(p.id) ? `<button class="btn btn-sm" data-act="shUndo" data-id="${esc(p.id)}">${esc(t('shUndo'))}</button>` : '';
+    const homeBtn = d.clockedIn && etCan(p.id) ? `<button class="btn btn-sm" data-act="shOpen" data-id="${esc(p.id)}" aria-label="${esc(t('shBtn',{first:p.name}))}">${esc(t('shBtn',{first:first(p.name)}))}</button>` : '';
+    const undoBtn = d.shift && d.shift.sentHome && d.shift.status === 'signed_off' && now - (d.shift.sentHomeAt || d.shift.signedOffAt) <= E.SEND_HOME_UNDO_MIN * 60000 && etCan(p.id) ? `<button class="btn btn-sm" data-act="shUndo" data-id="${esc(p.id)}">${esc(t('shUndo'))}</button>` : '';
     const give = giveBtn || homeBtn || undoBtn ? `<div class="row-actions">${giveBtn}${homeBtn}${undoBtn}</div>` : '';
     return `<div class="row prov${pv.state==='off'?' off':''}"><div class="row-top"><b>${esc(p.name)}</b>${E.isAdminProvider(p) ? `<span class="pill pill-count">${esc(t('adminTag'))}</span>` : ''}${pill}${loadPill}${notesPill}${d.clockedIn ? alertPill(p.id) : ''}${meta}</div>
       ${items ? `<div class="mlist">${items}</div>` : ''}${give}</div>`;
   };
-  const justHome = pv => !!(pv.day.shift && pv.day.shift.sentHome && pv.day.shift.status === 'signed_off' && now - pv.day.shift.signedOffAt <= E.SEND_HOME_UNDO_MIN * 60000);   // T-47: keep Undo in view
+  const justHome = pv => !!(pv.day.shift && pv.day.shift.sentHome && pv.day.shift.status === 'signed_off' && now - (pv.day.shift.sentHomeAt || pv.day.shift.signedOffAt) <= E.SEND_HOME_UNDO_MIN * 60000);   // T-47: keep Undo in view
   const working = b.providers.filter(pv => pv.day.clockedIn || justHome(pv)), notWorking = b.providers.filter(pv => !pv.day.clockedIn && !justHome(pv));
   const provs = (working.length ? working.map(provRow).join('') : `<p class="empty">${esc(t('flNobodyIn'))}</p>`)
     + (notWorking.length ? `<details class="later fl-off"${ui.flOffOpen ? ' open' : ''}><summary data-act="flOffToggle">${esc(t('flNotWorking',{n:notWorking.length}))}</summary>${notWorking.map(provRow).join('')}</details>` : '');
@@ -6256,8 +6311,24 @@ function sheetBody(sh){
       <button class="btn btn-quiet" data-act="close">${esc(t('cancel'))}</button>`;
   }
   if(sh.kind === 'et') return etSheet(sh);
-  if(sh.kind === 'sh'){ const p = provider(sh.providerId), f = first(p.name);
-    return `<h2 id="sheet-h">${esc(t('shTitle',{name:p.name}))}</h2><p class="lead">${esc(t('shLead',{first:f, time:tm(Date.now())}))}</p>
+  if(sh.kind === 'sh'){   // T-47 / T-52 Send home: when they left, and what happened to anyone still with them
+    const p = provider(sh.providerId), f = first(p.name), date = today();
+    const mine = (state.assignments||[]).filter(a => a.providerId === p.id && a.date === date);
+    const act_ = mine.filter(a => a.status === 'active'), offs = mine.filter(a => a.status === 'offered');
+    const owed = mine.filter(a => (a.status === 'ended' || a.status === 'active') && !a.notesCompleted);
+    const shf = (state.shifts||[]).find(x => x.providerId === p.id && x.date === date);
+    const floor = Math.max(shf ? shf.clockInAt : 0, ...mine.filter(a => a.status === 'active').map(a => a.acceptedAt || 0), ...mine.filter(a => a.status === 'ended').map(a => a.endedAt || 0));
+    if(sh.time === undefined) sh.time = hhmm(Date.now());
+    if(!sh.members) sh.members = {};
+    const rows = act_.map(a => { const m = member(a.memberId), v = sh.members[a.id];
+      return `<fieldset class="et-reasons"><legend class="group-label">${esc(m.name)} <span class="muted">· ${esc(t('since',{time:tm(a.acceptedAt)}))}</span></legend>
+        <div class="seg"><button class="opt" aria-pressed="${v==='left'}" data-act="shMem" data-id="${esc(a.id)}" data-v="left"><span class="grow">${esc(t('shLeftToo'))}</span></button>
+        <button class="opt" aria-pressed="${v==='stays'}" data-act="shMem" data-id="${esc(a.id)}" data-v="stays"><span class="grow">${esc(t('shStays'))}</span></button></div></fieldset>`; }).join('');
+    return `<h2 id="sheet-h">${esc(t('shTitle',{name:p.name}))}</h2><p class="lead">${esc(t('shLead',{first:f}))}</p>
+      <div class="field"><label for="sh-time">${esc(t('shWhen',{first:f}))}</label><input id="sh-time" type="time" data-bind="sheet.time" value="${esc(sh.time||'')}" min="${hhmm(floor)}" max="${hhmm(Date.now())}"><span class="muted" style="font-size:15px">${esc(t('shWhenHelp',{first:f, from:tm(floor)}))}</span></div>
+      ${act_.length ? `<p class="group-label">${esc(t('shMembers',{first:f}))}</p><p class="muted" style="font-size:15px;margin-top:0">${esc(t('shStaysHelp',{first:f}))}</p>${rows}` : ''}
+      ${offs.length ? `<p class="note">${esc(t('shOffers',{first:f, members:offs.map(a => member(a.memberId).name).join(', ')}))}</p>` : ''}
+      ${owed.length ? `<p class="note">${esc(t('shNotes',{first:f, members:owed.map(a => member(a.memberId).name).join(', ')}))}</p>` : ''}
       <div class="sheet-actions"><button class="btn primary" data-act="shGo" data-id="${esc(p.id)}">${esc(t('shGo'))}</button><button class="btn" data-act="close">${esc(t('cancel'))}</button></div>`; }
   if(sh.kind === 'cf'){
     const shf = shiftById(sh.shiftId);
@@ -6345,8 +6416,13 @@ document.addEventListener('click', async ev => {
     case 'cfOpen': ui.sheet = {kind:'cf', shiftId:d.id}; render(); break;
     case 'cfKeep': ui.sheet.keep = d.v === '1'; render(); break;
     case 'shOpen': ui.sheet = {kind:'sh', providerId:d.id}; render(); break;
-    case 'shGo': { const p = provider(d.id); const r = await act({type:'sendHome', providerId:d.id}, {silent:true});
-      if(r.ok){ ui.sheet = null; render(); toast(t('shDone',{first:first(p.name)})); } else toast(t('err_'+r.code, r.params||{}), true); break; }
+    case 'shMem': { if(ui.sheet && ui.sheet.members) ui.sheet.members[d.id] = d.v; render(); break; }
+    case 'shGo': { const p = provider(d.id), sh = ui.sheet || {}, f = first(p.name), date = today();
+      const at = toMs(date, sh.time); if(!at){ toast(t('err_shNeedTime',{first:f}), true); break; }
+      const open = (state.assignments||[]).filter(a => a.providerId === p.id && a.date === date && a.status === 'active');
+      if(open.some(a => !(sh.members||{})[a.id])){ toast(t('shChoose'), true); break; }
+      const r = await act({type:'sendHome', providerId:d.id, at: Math.min(at, Date.now()), members: sh.members || {}}, {silent:true});
+      if(r.ok){ ui.sheet = null; render(); toast(t('shDone',{first:f})); } else toast(t('err_'+r.code, r.params||{}), true); break; }
     case 'shUndo': { const p = provider(d.id); const r = await act({type:'undoSendHome', providerId:d.id}, {silent:true});
       if(r.ok) toast(t('shUndone',{first:first(p.name)})); else toast(t('err_'+r.code, r.params||{}), true); break; }
     case 'etOpen': { const shf = etFindShift(d.id, d.date); if(!shf){ toast(t('lnOld'), true); break; } if(shf.status === 'correction_pending' && shf.correctionId){ ui.sheet = {kind:'review', correctionId:shf.correctionId}; render(); break; } ui.sheet = {kind:'et', providerId:d.id, date:d.date, _fresh:true}; render(); break; }
