@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-8mgi5rxK4wb8B+E1rwX8yT3vEqMX/CHkJtCJvm6F2O8=' 'sha256-18rqi9PG6FwzBIfBLrhjNM9G3K+pD5z+BJ2IgX3KHtk=' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://ddlyuiiiaxsgpinxtucx.supabase.co; connect-src https://ddlyuiiiaxsgpinxtucx.supabase.co wss://ddlyuiiiaxsgpinxtucx.supabase.co; media-src 'self' blob:; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-8mgi5rxK4wb8B+E1rwX8yT3vEqMX/CHkJtCJvm6F2O8=' 'sha256-8gRwnE2qO9W+0W8quZ60nl4/D93RB2+GpUaJy8RApfA=' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://ddlyuiiiaxsgpinxtucx.supabase.co; connect-src https://ddlyuiiiaxsgpinxtucx.supabase.co wss://ddlyuiiiaxsgpinxtucx.supabase.co; media-src 'self' blob:; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; upgrade-insecure-requests">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
@@ -5875,7 +5875,24 @@ async function vtDownload(){
 let dlNs = null, dlAvail = null;
 async function initDownloads(){
   try{ if(window.claude && window.claude.use){ dlNs = await window.claude.use('downloads'); } }catch(e){ dlNs = null; }
+  // T-53: on the real site there is no Claude viewer: use the browser's own download (phones and computers)
+  if(!dlNs) dlNs = browserDownloads();
   dlAvail = !!dlNs; render();
+}
+function browserDownloads(){
+  if(typeof Blob === 'undefined' || !window.URL || !URL.createObjectURL) return null;
+  const types = {csv:'text/csv;charset=utf-8', pdf:'application/pdf', json:'application/json', txt:'text/plain;charset=utf-8'};
+  return { save: async ({filename, data}) => {
+    const ext = String(filename).split('.').pop().toLowerCase();
+    // CSV gets a byte-order mark so Excel opens names with accents correctly
+    const parts = typeof data === 'string' ? (ext === 'csv' ? ['\ufeff', data] : [data]) : [data];
+    const blob = new Blob(parts, {type: types[ext] || 'application/octet-stream'});
+    if(window.navigator && navigator.msSaveOrOpenBlob){ navigator.msSaveOrOpenBlob(blob, filename); return; }
+    const url = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = url; a.download = filename; a.rel = 'noopener'; a.style.display = 'none';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } };
 }
 function slug(x){ return String(x||'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'') || 'all'; }
 async function saveFile(filename, data, meta){
