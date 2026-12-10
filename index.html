@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-8mgi5rxK4wb8B+E1rwX8yT3vEqMX/CHkJtCJvm6F2O8=' 'sha256-8gRwnE2qO9W+0W8quZ60nl4/D93RB2+GpUaJy8RApfA=' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://ddlyuiiiaxsgpinxtucx.supabase.co; connect-src https://ddlyuiiiaxsgpinxtucx.supabase.co wss://ddlyuiiiaxsgpinxtucx.supabase.co; media-src 'self' blob:; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-8mgi5rxK4wb8B+E1rwX8yT3vEqMX/CHkJtCJvm6F2O8=' 'sha256-KpkU0pObj9QxsrH48IX2eYEcq15BpafY8vyZT3iGMMg=' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://ddlyuiiiaxsgpinxtucx.supabase.co; connect-src https://ddlyuiiiaxsgpinxtucx.supabase.co wss://ddlyuiiiaxsgpinxtucx.supabase.co; media-src 'self' blob:; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; upgrade-insecure-requests">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
@@ -175,6 +175,7 @@ p{margin:0}
 .sb-msg{font-size:18px;font-weight:700;color:var(--alert);text-align:center}
 .sb-msg.sb-info{color:var(--muted)}
 .sb-form{display:flex;flex-direction:column;gap:14px}
+.sb-keep{display:flex;gap:10px;align-items:center;justify-content:center;font-size:16px;min-height:44px;margin:4px 0}.sb-keep input{width:22px;height:22px;flex:none}
 .sb-secret{border:3px solid var(--accent)}
 .sb-secret-val{font-size:40px;font-weight:800;letter-spacing:.12em;font-variant-numeric:tabular-nums;word-break:break-all}
 .sb-cell{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
@@ -3244,7 +3245,7 @@ en:{
   sbNoNames:'No sign-ins are set up yet. Ask HR.', sbSignOut:'Sign out', sbNotYouOut:'Not {first}? Sign out',
   sbLoadingT:'Loading', sbLoading:'Getting your screen ready…', sbNoProfileT:'Not on the roster', sbNoProfile:'Your sign-in works, but your name is not on the active roster. Ask HR.',
   sbIdleTitle:'Still there?', sbIdleBody:'To keep this device safe, you will be signed out in {n} seconds.', sbIdleStay:'I\'m still here',
-  sbIdleOut:'You were signed out because the screen was not used for a while.', sbOutDone:'You are signed out.',
+  sbIdleOut:'You were signed out because the screen was not used for a while.', sbKeep:'Keep me signed in on this phone (untick on a shared phone)', sbKeepStaff:'Keep me signed in on this device for 12 hours (untick on a shared device)', sbKeepOut:'You were signed out after 12 hours. Please sign in again.', sbOutDone:'You are signed out.',
   sbColSignin:'Sign-in', sbCreate:'Set up sign-in', sbReset:'New PIN', sbResetPw:'New password', sbOn:'On', sbOff:'Off', sbTurnOff:'Turn off', sbTurnOn:'Turn on',
   sbLoginsErr:'Could not load sign-ins.', sbNewPinTitle:'New PIN for {name}', sbNewPwTitle:'New password for {name}',
   sbNewPinNote:'Give this PIN to {first} in person, privately. It is shown only once. Do not text, email or post it.',
@@ -7470,6 +7471,10 @@ const PV = {
   // pure parts (test_t12.js runs them in Node with a fake Supabase client)
   DOMAIN: 'users.verified-hours.invalid', PIN_LEN: 6, MAX_FAILS: 5, LOCK_MS: 5 * 60000,
   IDLE: { provider: 2 * 60000, staff: 15 * 60000, warn: 15000 },
+  // T-54 "Keep me signed in on this phone": providers stay signed in until they tap Sign out; coordinators/HR for 12 hours from sign-in
+  KEEP: { provider: 0, staff: 12 * 3600000 },
+  keepStep(role, since, now, o){ o = o || SBAUTH.KEEP; const lim = role === 'provider' ? o.provider : o.staff;
+    if(!lim) return { state: 'ok', left: Infinity }; const left = (since || now) + lim - now; return left <= 0 ? { state: 'out', left: 0 } : { state: 'ok', left }; },
   email(loginId){ return String(loginId).toLowerCase() + '@' + SBAUTH.DOMAIN; },
   lockedFor(lock, now){ return lock && lock.until && lock.until > now ? lock.until - now : 0; },
   // one more failed try on this device -> new lock state ({fails, until})
@@ -7602,7 +7607,7 @@ const SU = {
 };
 const SBA = {
   mode: 'start', names: null, namesErr: false, q: '', pick: null, pin: '', msg: '', info: false, busy: false, user: '',
-  last: Date.now(), warn: false, out: false,
+  last: Date.now(), warn: false, out: false, keepBox: LS.get('keepPref', true) !== false,
   logins: null, loginsErr: false, ro: { form: null, shown: null, busy: false, msg: '' },
   lim(){ return window.__VH_IDLE ? Object.assign({}, SBAUTH.IDLE, window.__VH_IDLE) : SBAUTH.IDLE; }, // __VH_IDLE: test hook (shorter waits)
   lock(){ const v = LS.get('signinLock', null); return v && typeof v === 'object' ? v : { fails: 0, until: 0 }; },
@@ -7636,6 +7641,7 @@ const SBA = {
         <div class="sb-pin-row"><div class="sb-dots" role="img" aria-label="${esc(t('sbPinDots', { n }))}">${dots}</div><button type="button" class="eye-btn" data-sb="pinShow" data-sbk="pinShow" aria-label="${esc(pinLb)}" title="${esc(pinLb)}">${SBA.pinShow ? I.eyeOff : I.eye}</button></div>
         ${SBA.msgHtml()}
         <div class="sb-pad" role="group" aria-label="${esc(t('sbPad'))}">${['1','2','3','4','5','6','7','8','9'].map(d => key(d, d)).join('')}${key('clear', t('sbClear'), 'sb-fn')}${key('0', '0')}${key('back', t('sbBackKey'), 'sb-fn', t('sbBackKeyLabel'))}</div>
+        <label class="ro-check sb-keep"><input type="checkbox" id="sb-keep" data-sb="keep" data-sbk="keep" ${SBA.keepBox ? 'checked' : ''}> ${esc(t('sbKeep'))}</label>
         <button class="btn btn-quiet" data-sb="names" data-sbk="names">${esc(t('sbNotMe'))}</button></main>`;
     }
     if(SBA.mode === 'staff') return SBA.head() + `<main class="narrow">
@@ -7644,6 +7650,7 @@ const SBA = {
         <div class="field"><label for="sb-user">${esc(t('sbUser'))}</label><input id="sb-user" name="username" value="${esc(SBA.user)}" autocomplete="username" autocapitalize="none" spellcheck="false" required></div>
         <div class="field"><label for="sb-pass">${esc(t('sbPass'))}</label><div class="pw-row"><input id="sb-pass" name="password" type="password" autocomplete="current-password" required><button type="button" class="eye-btn" data-sb="pwShow" data-sbk="pwShow" aria-controls="sb-pass" aria-label="${esc(t('sbPwShow'))}" title="${esc(t('sbPwShow'))}">${I.eye}</button></div></div>
         ${SBA.msgHtml()}
+        <label class="ro-check sb-keep"><input type="checkbox" id="sb-keep" data-sb="keep" data-sbk="keep" ${SBA.keepBox ? 'checked' : ''}> ${esc(t('sbKeepStaff'))}</label>
         <button class="btn btn-accent" type="submit" data-sbk="staffGo"${SBA.busy ? ' disabled' : ''}>${esc(SBA.busy ? t('sbSigningIn') : t('sbSignIn'))}</button>
       </form>
       <button class="btn btn-quiet" data-sb="start" data-sbk="start">${esc(t('sbBack'))}</button></main>`;
@@ -7701,7 +7708,7 @@ const SBA = {
     }catch(e){ r = { ok: false, kind: 'net' }; }
     SBA.busy = false; SBA.info = false; SBA.pin = '';
     if(r.ok){
-      LS.set('signinLock', null); SBA.msg = ''; SBA.user = ''; SBA.pick = null; SBA.mode = 'start'; SBA.last = Date.now();
+      LS.set('signinLock', null); LS.set('keepOn', SBA.keepBox); LS.set('keepSince', Date.now()); SBA.msg = ''; SBA.user = ''; SBA.pick = null; SBA.mode = 'start'; SBA.last = Date.now();
       SB.why = 'loading'; SBA.paint();
       await connect();
       return;
@@ -7722,8 +7729,8 @@ const SBA = {
     try{ if(PUSH.sub || PUSH.state === 'on') await PUSH.off(true); }catch(e){} // a shared phone must not keep alerting for the last person
     try{ if(SB.client) await Promise.race([SB.client.auth.signOut({ scope: 'local' }), new Promise(r => setTimeout(r, 3000))]); }catch(e){}
     try{ const k = SBA.authKey(); if(k) localStorage.removeItem(k); }catch(e){} // gone even when offline
-    LS.set('role', null); LS.set('me', null);
-    try{ sessionStorage.setItem('vh2.signedOut', reason === 'idle' ? 'idle' : 'user'); }catch(e){}
+    LS.set('role', null); LS.set('me', null); LS.set('keepOn', false); LS.set('keepSince', null);
+    try{ sessionStorage.setItem('vh2.signedOut', reason === 'idle' ? 'idle' : reason === 'keep' ? 'keep' : 'user'); }catch(e){}
     SBA.reload();
   },
   reload(){ location.reload(); }, // a clean page: nothing of the previous person stays in memory
@@ -7747,7 +7754,15 @@ const SBA = {
     if(SBA.out) return;
     if(SBA.ro.shown && now - SBA.ro.shown.at > 5 * 60000){ SBA.ro.shown = null; render(); }
     if(SBA.bulk.pins && !SBA.bulk.running && now - SBA.bulk.at > 15 * 60000){ SBA.bulk.pins = null; render(); }
-    const st = SBAUTH.idleStep(SB.me.role === 'admin' ? 'hr' : SB.me.role, SBA.last, now, o);
+    const role = SB.me.role === 'admin' ? 'hr' : SB.me.role;
+    // T-54: a phone signed in before this change counts as kept (providers use their own phones)
+    if(LS.get('keepOn', null) === null){ LS.set('keepOn', true); LS.set('keepSince', now); }
+    if(LS.get('keepOn', false)){
+      if(SBA.warn) SBA.hideWarn();
+      if(SBAUTH.keepStep(role, LS.get('keepSince', now), now, window.__VH_KEEP ? Object.assign({}, SBAUTH.KEEP, window.__VH_KEEP) : SBAUTH.KEEP).state === 'out') SBA.signOut('keep');
+      return;
+    }
+    const st = SBAUTH.idleStep(role, SBA.last, now, o);
     if(st.state === 'out') SBA.signOut('idle');
     else if(st.state === 'warn') SBA.showWarn(st.left);
     else if(SBA.warn) SBA.hideWarn();
@@ -7844,6 +7859,7 @@ const SBA = {
     const d = el.dataset, k = d.sb;
     if(k === 'pwShow'){ const inp = document.getElementById('sb-pass'); if(!inp) return; const show = inp.type === 'password';
       inp.type = show ? 'text' : 'password'; const lb = t(show ? 'sbPwHide' : 'sbPwShow'); el.setAttribute('aria-label', lb); el.title = lb; el.innerHTML = show ? I.eyeOff : I.eye; return; }
+    if(k === 'keep'){ SBA.keepBox = !!el.checked; LS.set('keepPref', SBA.keepBox); return; }
     if(k === 'pinShow'){ SBA.pinShow = !SBA.pinShow; SBA.paint('[data-sb=pinShow]'); return; }
     if(k === 'mode') return SBA.go(d.mode);
     if(k === 'start') return SBA.go('start');
@@ -7969,7 +7985,7 @@ SB.connect = async function(){
   }
   return got;
 };
-try{ const why = sessionStorage.getItem('vh2.signedOut'); if(why){ sessionStorage.removeItem('vh2.signedOut'); SBA.msg = t(why === 'idle' ? 'sbIdleOut' : 'sbOutDone'); } }catch(e){}
+try{ const why = sessionStorage.getItem('vh2.signedOut'); if(why){ sessionStorage.removeItem('vh2.signedOut'); SBA.msg = t(why === 'idle' ? 'sbIdleOut' : why === 'keep' ? 'sbKeepOut' : 'sbOutDone'); } }catch(e){}
 // "Change person" / "Not you?" -> sign out (runs before the app's own click handler)
 document.addEventListener('click', ev => {
   const sw = ev.target && ev.target.closest && ev.target.closest('[data-act="switch"]');
