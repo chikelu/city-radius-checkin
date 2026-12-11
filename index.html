@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-8mgi5rxK4wb8B+E1rwX8yT3vEqMX/CHkJtCJvm6F2O8=' 'sha256-KpkU0pObj9QxsrH48IX2eYEcq15BpafY8vyZT3iGMMg=' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://ddlyuiiiaxsgpinxtucx.supabase.co; connect-src https://ddlyuiiiaxsgpinxtucx.supabase.co wss://ddlyuiiiaxsgpinxtucx.supabase.co; media-src 'self' blob:; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-8mgi5rxK4wb8B+E1rwX8yT3vEqMX/CHkJtCJvm6F2O8=' 'sha256-jeuY1DYM7V8qH8iTXTW7rAhONoiKkwDOuRnSuI8WINc=' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://ddlyuiiiaxsgpinxtucx.supabase.co; connect-src https://ddlyuiiiaxsgpinxtucx.supabase.co wss://ddlyuiiiaxsgpinxtucx.supabase.co; media-src 'self' blob:; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; upgrade-insecure-requests">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
@@ -223,6 +223,8 @@ button.count:hover{border-color:var(--ink)}
 .fl-past p{flex:1 1 220px;font-size:17px;margin:0}
 .fl-sec[data-fl=fix]:not(.fl-fix-top){display:none}
 .fl-off>summary{cursor:pointer;font-weight:700;padding:6px 0}
+.rq-box .chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}.rq-sub{font-size:16px;font-weight:800;margin:6px 0}.rq-list li{align-items:center}.rq-list small{display:block}.rq-st{display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex:0 0 auto}.rq-box .btn{margin-top:10px}
+.rq-panel .rq-row .meta{font-style:italic}.rq-reg{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--line)}.rq-reg>b{flex:0 0 100%}.rq-reg .chips{display:flex;flex-wrap:wrap;gap:6px}.rq-x{border:0;background:transparent;font:inherit;font-weight:800;margin-left:6px;min-width:28px;min-height:28px;cursor:pointer;color:inherit}.rq-regs{color:var(--go)}
 .fl-off[open]>summary{margin-bottom:8px}
 @media (max-width:899px){
   .fl-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;position:sticky;top:0;z-index:5;background:var(--bg);padding:6px 0;margin:0 -2px}
@@ -4263,7 +4265,7 @@ function providerView(){
   return `<main class="phone">
     <div class="who"><div><h1>${esc(t('hi',{name:first(p.name)}))}</h1><p>${esc(site?site.name:'')}</p></div></div>
     
-    ${fixCards(p, false)}${notices}${status}${'' + (BACKEND === 'supabase' ? PUSH.box('top') : '')}${offers}${visits}${day.autoSignedOff ? '' : notesTodo}${todayBox}${'' + (BACKEND === 'supabase' ? PUSH.box('bottom') : '')}
+    ${fixCards(p, false)}${notices}${status}${'' + (BACKEND === 'supabase' ? PUSH.box('top') : '')}${offers}${visits}${day.autoSignedOff ? '' : notesTodo}${todayBox}${rqProviderBox(p)}${'' + (BACKEND === 'supabase' ? PUSH.box('bottom') : '')}
     ${day.clockedIn ? `<button class="btn ${!day.active.length && !day.offers.length && day.finished.length ? 'btn-go' : 'btn-line'}" data-act="checkoutOpen">${I.door}${esc(t('endDay'))}</button>` : ''}
     <button class="btn btn-line" data-act="myOpen">${I.board}${esc(t('myTime'))}</button>
     <button class="btn btn-quiet change" data-act="switch">${esc(t('notYou',{first:first(p.name)}))}</button>
@@ -6106,7 +6108,7 @@ function coordView(){
     const pairPill = pair ? `<span class="pill pill-offer num">${esc(t('pairPill',{n:w.withNow.length}))}</span>` : '';
     return `<div class="row${w.offer?' row-pending':''}">
       <div class="row-top"><b>${esc(m.name)}</b>${pairPill}<span class="pill ${w.waitMin>=10?'pill-free':'pill-count'} num">${esc(t('waitingFor',{dur:dur(w.waitMin)}))}</span></div>
-      ${withLine}${off}${declined}${actions ? `<div class="row-actions">${actions}</div>` : ''}</div>`;
+      ${withLine}${(() => { const rg = typeof RQ !== 'undefined' ? RQ.regularsOf(m.id).map(id => first(provider(id).name)) : []; return rg.length ? `<p class="meta rq-regs">${esc(t('regLine',{names:rg.join(', ')}))}</p>` : ''; })()}${off}${declined}${actions ? `<div class="row-actions">${actions}</div>` : ''}</div>`;
   }).join('') : `<p class="empty">${esc(t('noWaiting'))}</p>`;
   const later = b.notArrived.length ? `<details class="later"><summary>${esc(t('notHere',{n:b.notArrived.length}))}</summary>
     <p class="note">${esc(t('checkInNote'))}</p>
@@ -6176,7 +6178,7 @@ function coordView(){
     <div class="board-head"><h1>${esc(t('coordTitle'))}</h1><div class="sites" role="group" aria-label="${esc(t('site'))}">${sites}</div></div>
     ${viewTabs()}
     
-    ${counts}${alerts}${emptyBox}
+    ${counts}${alerts}${rqCoordPanel(s.id)}${emptyBox}
     <div class="fl-body fl-on-${tab}">
     ${tabBar}
     ${fixN ? fixSec.replace('fl-sec"', 'fl-sec fl-fix-top"') : fixSec}
@@ -6289,7 +6291,8 @@ function sheetBody(sh){
       else if(pv.room <= 0) sub = t('opt_full',{n:pv.load+pv.day.offers.length, max});
       else if(pv.room < pairW) sub = t('opt_pairBusy');
       else { ok = true; sub = pv.state === 'free' ? t('opt_free',{dur:dur(pv.freeSinceMin)}) : t('opt_room',{n:pv.load, max}); }
-      return {p, sub, ok, sortKey:(ok?0:1)*1000 + (pv.state==='free'?0:1)*100 + pv.load};
+      const reg = typeof RQ !== 'undefined' && RQ.isRegular(p.id, m.id); if(reg) sub = t('regTag') + ' \u00b7 ' + sub;
+      return {p, sub, ok, sortKey:(ok?0:1)*100000 + (reg?0:1)*10000 + (pv.state==='free'?0:1)*100 + pv.load};
     }).sort((x,y)=>x.sortKey-y.sortKey);
     const others = curs.filter(x => x !== cur || sh.kind !== 'move');
     const note = (sh.kind === 'move' && cur && cur.status === 'active'
@@ -6377,6 +6380,7 @@ function sheetBody(sh){
       <button class="btn btn-quiet" data-act="close">${esc(t('cancel'))}</button>`;
   }
   if(sh.kind === 'suRole') return SU.sheet();
+  if(sh.kind && sh.kind.slice(0, 2) === 'rq') return rqSheet(sh);
   if(sh.kind === 'pickMember'){
     const p = provider(sh.providerId);
     const b = E.board(eff(), ui.siteId, date, now);
@@ -6390,6 +6394,221 @@ function sheetBody(sh){
   }
   return null;
 }
+
+
+/* ---------- T-55 member requests and regular members (caseloads) ---------- */
+// A provider asks for a member as one of their regular members; the site's coordinator (or HR) accepts it,
+// accepts it with another member, or declines it. Changes go through the "requests" Edge Function;
+// the page only reads member_requests / caseloads (row-level security limits what each person sees).
+const RQ = {
+  list: [], cases: [], loaded: false, started: false, busy: false,
+  on(){ return BACKEND === 'supabase' && typeof SB !== 'undefined' && SB.client && SB.me; },
+  start(){
+    if(RQ.started || !RQ.on()) return; RQ.started = true;
+    RQ.pull();
+    SB.subscribe('member_requests', p => { if(p) SB.later('member_requests', RQ.pull); });
+    SB.subscribe('caseloads', p => { if(p) SB.later('caseloads', RQ.pull); });
+    setInterval(() => { if(document.visibilityState === 'visible') RQ.pull(); }, 120000);
+  },
+  async pull(){
+    try{
+      const since = new Date(Date.now() - 21 * 86400000).toISOString();
+      const [a, b] = await Promise.all([
+        SB.client.from('member_requests').select('*').or('status.eq.pending,updated_at.gte.' + since).order('created_at', { ascending: false }).limit(300),
+        SB.client.from('caseloads').select('provider_id, member_id, site_id, active, added_at').eq('active', true).limit(2000)
+      ]);
+      if(!a.error) RQ.list = a.data || [];
+      if(!b.error) RQ.cases = b.data || [];
+      RQ.loaded = true; render();
+    }catch(e){}
+  },
+  async call(action){
+    RQ.busy = true; render();
+    await new Promise(r => setTimeout(r, 0)); // let the page's own click handler finish first (it clears the toast)
+    try{
+      const res = await SB.client.functions.invoke('requests', { body: { action } });
+      let b = res.data;
+      if(res.error){ const ctx = res.error.context; b = null; try{ b = ctx && await ctx.json(); }catch(e){} if(!b) b = { ok: false, code: 'NET' }; }
+      if(b && b.ok) await RQ.pull();
+      return b || { ok: false, code: 'NET' };
+    }catch(e){ return { ok: false, code: 'NET' }; }
+    finally{ RQ.busy = false; render(); }
+  },
+  regularsOf(memberId){ return RQ.cases.filter(c => c.member_id === memberId).map(c => c.provider_id); },
+  isRegular(providerId, memberId){ return RQ.cases.some(c => c.provider_id === providerId && c.member_id === memberId); },
+  mine(providerId){ return RQ.cases.filter(c => c.provider_id === providerId).map(c => c.member_id); },
+  pendingAt(siteId){ return RQ.list.filter(r => r.status === 'pending' && r.site_id === siteId).sort((x, y) => x.created_at < y.created_at ? -1 : 1); },
+  errText(b){ const k = 'rqErr_' + (b && b.code); return t(k) !== k ? t(k, b.params || {}) : t('rqErrGeneric'); },
+  visitText(r, b){
+    const m = member(r.assigned_member_id || r.member_id), pr = provider(r.provider_id);
+    const base = t('rqDoneAccepted', { member: m.name, first: first(pr.name) });
+    if(!b.visit) return base;
+    if(b.visit.offered) return base + ' ' + t('rqVisitOffered');
+    const k = 'rqVisit_' + b.visit.code; return base + ' ' + (t(k) !== k ? t(k, { first: first(m.name), prov: first(pr.name) }) : t('rqVisit_other'));
+  }
+};
+function rqAge(iso){ const min = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000)); return min < 60 ? t('rqAgeMin', { n: min }) : min < 1440 ? t('rqAgeHr', { n: Math.round(min / 60) }) : t('rqAgeDay', { n: Math.round(min / 1440) }); }
+function rqStatusLine(r){
+  if(r.status === 'pending') return `<span class="pill pill-offer">${esc(t('rqStPending'))}</span>`;
+  if(r.status === 'accepted') return `<span class="pill pill-done">${esc(t('rqStAccepted'))}</span>`;
+  if(r.status === 'accepted_other') return `<span class="pill pill-done">${esc(t('rqStOther', { member: member(r.assigned_member_id).name }))}</span>`;
+  if(r.status === 'declined') return `<span class="pill pill-off">${esc(t('rqStDeclined'))}</span>`;
+  return `<span class="pill pill-count">${esc(t('rqStCancelled'))}</span>`;
+}
+function rqDeclineText(r){
+  const v = String(r.decline_reason || ''), code = v.split(':')[0];
+  if(['needs', 'staffing', 'has_regular'].indexOf(code) >= 0){ const rest = v.slice(code.length + 1).trim(); return t('rqDec_' + code) + (rest ? ' — ' + rest : ''); }
+  return v;
+}
+// provider home: regular members, own requests, and the Request button
+function rqProviderBox(p){
+  if(!RQ.on()) return '';
+  RQ.start();
+  const regs = RQ.mine(p.id).map(member).sort((a, b) => a.name.localeCompare(b.name));
+  const mine = RQ.list.filter(r => r.provider_id === p.id && r.status !== 'cancelled').slice(0, 8);
+  const items = mine.map(r => {
+    const extra = r.status === 'declined' && r.decline_reason ? `<small>${esc(rqDeclineText(r))}</small>` : r.note && r.status === 'pending' ? `<small>“${esc(r.note)}”</small>` : '';
+    const cancel = r.status === 'pending' ? `<button class="mini" data-act="rqCancel" data-id="${esc(r.id)}"${RQ.busy ? ' disabled' : ''}>${esc(t('rqCancel'))}</button>` : '';
+    return `<li><span>${esc(member(r.member_id).name)}<small class="num">${esc(rqAge(r.created_at))}</small>${extra}</span><span class="rq-st">${rqStatusLine(r)}${cancel}</span></li>`;
+  }).join('');
+  return `<section class="today rq-box" aria-labelledby="rq-h"><h2 class="sec-title" id="rq-h" style="margin:0 0 8px">${esc(t('rqMyRegulars'))}</h2>
+    ${regs.length ? `<div class="chips">${regs.map(m => `<span class="pill pill-serving">${esc(m.name)}</span>`).join('')}</div>` : `<p class="muted" style="font-size:16px">${esc(t('rqNoRegulars'))}</p>`}
+    ${items ? `<h3 class="rq-sub">${esc(t('rqMyRequests'))}</h3><ul class="done-list rq-list">${items}</ul>` : ''}
+    <button class="btn btn-line" data-act="rqOpen">${I.people}${esc(t('rqAsk'))}</button></section>`;
+}
+// coordinator board: requests waiting at this site + the site's regular members
+function rqCoordPanel(siteId){
+  if(!RQ.on()) return '';
+  RQ.start();
+  const pend = RQ.pendingAt(siteId);
+  const cases = RQ.cases.filter(c => c.site_id === siteId);
+  if(!pend.length && !cases.length) return '';
+  const rows = pend.map(r => {
+    const pr = provider(r.provider_id), m = member(r.member_id), dis = RQ.busy ? ' disabled' : '';
+    return `<div class="row rq-row"><div class="row-top"><b>${esc(t('rqAsksFor', { provider: pr.name, member: m.name }))}</b><span class="pill pill-count num">${esc(rqAge(r.created_at))}</span></div>
+      ${r.note ? `<p class="meta">“${esc(r.note)}”</p>` : ''}
+      <div class="row-actions"><button class="btn btn-sm primary" data-act="rqAccept" data-id="${esc(r.id)}"${dis}>${esc(t('rqAccept', { first: first(m.name) }))}</button>
+      <button class="btn btn-sm" data-act="rqOtherOpen" data-id="${esc(r.id)}"${dis}>${esc(t('rqOther'))}</button>
+      <button class="btn btn-sm" data-act="rqDeclineOpen" data-id="${esc(r.id)}"${dis}>${esc(t('rqDecline'))}</button></div></div>`;
+  }).join('');
+  const byProv = {};
+  cases.forEach(c => { (byProv[c.provider_id] = byProv[c.provider_id] || []).push(c.member_id); });
+  const regList = Object.keys(byProv).map(pid => ({ p: provider(pid), ms: byProv[pid].map(member) })).sort((a, b) => a.p.name.localeCompare(b.p.name))
+    .map(x => `<div class="rq-reg"><b>${esc(x.p.name)}</b><span class="chips">${x.ms.sort((a, b) => a.name.localeCompare(b.name)).map(m => `<span class="pill pill-serving">${esc(m.name)}<button class="rq-x" data-act="rqRemove" data-p="${esc(x.p.id)}" data-m="${esc(m.id)}" aria-label="${esc(t('rqRemoveLabel', { member: m.name, provider: x.p.name }))}" title="${esc(t('rqRemoveLabel', { member: m.name, provider: x.p.name }))}">×</button></span>`).join('')}</span></div>`).join('');
+  return `<section class="panel rq-panel" id="rq-panel" aria-labelledby="rq-ph"><h2 id="rq-ph" tabindex="-1">${esc(t('rqPanel'))} <span class="pill ${pend.length ? 'pill-offer' : 'pill-count'} num">${pend.length}</span></h2>
+    ${rows || `<p class="empty">${esc(t('rqNoneWaiting'))}</p>`}
+    ${cases.length ? `<details class="later"${ui.rqRegOpen ? ' open' : ''}><summary data-act="rqRegToggle">${esc(t('rqRegulars', { n: cases.length }))}</summary>${regList}</details>` : ''}</section>`;
+}
+function rqSheet(sh){
+  if(sh.kind === 'rqNew'){
+    const p = me(); if(!p) return null;
+    const siteId = p.siteId, regs = RQ.mine(p.id), pend = RQ.list.filter(r => r.provider_id === p.id && r.status === 'pending').map(r => r.member_id);
+    if(sh.memberId){
+      const m = member(sh.memberId);
+      return `<h2 id="sheet-h">${esc(t('rqAskFor', { name: m.name }))}</h2><p class="note">${esc(t('rqAskNote', { first: first(m.name) }))}</p>
+        <div class="field"><label for="rq-note">${esc(t('rqNoteLabel'))}</label><textarea id="rq-note" maxlength="200" rows="3" placeholder="${esc(t('rqNoteHint'))}"></textarea><small class="muted">${esc(t('rqNoteHelp'))}</small></div>
+        <button class="btn btn-go" data-act="rqSend"${RQ.busy ? ' disabled' : ''}>${I.check}${esc(t('rqSend'))}</button>
+        <button class="btn btn-quiet" data-act="rqBack">${esc(t('back'))}</button>`;
+    }
+    const ms = (state.roster.members || []).filter(m => m.siteId === siteId && m.active !== false).sort((a, b) => a.name.localeCompare(b.name));
+    const opt = m => { const reg = regs.indexOf(m.id) >= 0, asked = pend.indexOf(m.id) >= 0;
+      return `<button class="opt"${reg || asked ? ' disabled' : ''}${qHit(m.name, sh.q) ? '' : ' hidden'} data-qname="${esc(m.name)}" data-act="rqPick" data-id="${esc(m.id)}"><span class="avatar">${esc(initials(m.name))}</span><span class="grow">${esc(m.name)}${reg || asked ? `<small>${esc(t(reg ? 'rqAlreadyReg' : 'rqAlreadyAsked'))}</small>` : ''}</span></button>`; };
+    return `<h2 id="sheet-h">${esc(t('rqAsk'))}</h2><p class="note">${esc(t('rqPickNote'))}</p>
+      ${sheetSearch(sh, ms.map(m => m.name), t('qMembers'))}
+      ${ms.length ? ms.map(opt).join('') : `<p class="empty">${esc(t('rqNoMembers'))}</p>`}
+      <button class="btn btn-quiet" data-act="close">${esc(t('cancel'))}</button>`;
+  }
+  const r = RQ.list.find(x => x.id === sh.requestId);
+  if(!r || r.status !== 'pending') return null;
+  const pr = provider(r.provider_id), m = member(r.member_id);
+  if(sh.kind === 'rqOther'){
+    const ms = (state.roster.members || []).filter(x => x.siteId === r.site_id && x.active !== false && x.id !== r.member_id).sort((a, b) => a.name.localeCompare(b.name));
+    return `<h2 id="sheet-h">${esc(t('rqOtherTitle', { first: first(pr.name) }))}</h2><p class="note">${esc(t('rqOtherNote', { member: m.name, first: first(pr.name) }))}</p>
+      ${sheetSearch(sh, ms.map(x => x.name), t('qMembers'))}
+      ${ms.map(x => { const reg = RQ.isRegular(pr.id, x.id); return `<button class="opt"${reg ? ' disabled' : ''}${qHit(x.name, sh.q) ? '' : ' hidden'} data-qname="${esc(x.name)}" data-act="rqOtherDo" data-member="${esc(x.id)}"${RQ.busy ? ' disabled' : ''}><span class="avatar">${esc(initials(x.name))}</span><span class="grow">${esc(x.name)}${reg ? `<small>${esc(t('rqAlreadyRegOf', { first: first(pr.name) }))}</small>` : ''}</span></button>`; }).join('')}
+      <button class="btn btn-quiet" data-act="close">${esc(t('cancel'))}</button>`;
+  }
+  if(sh.kind === 'rqDecline'){
+    const reasons = ['needs', 'staffing', 'has_regular', 'other'];
+    return `<h2 id="sheet-h">${esc(t('rqDeclineTitle', { first: first(pr.name), member: m.name }))}</h2>
+      ${reasons.map(k => `<button class="opt" aria-pressed="${sh.reason === k}" data-act="rqReason" data-k="${k}">${esc(t('rqDec_' + k))}</button>`).join('')}
+      <div class="field"><label for="rq-why">${esc(t(sh.reason === 'other' ? 'rqWhyNeeded' : 'rqWhyOptional'))}</label><textarea id="rq-why" maxlength="200" rows="2"></textarea><small class="muted">${esc(t('rqWhyHelp', { first: first(pr.name) }))}</small></div>
+      <button class="btn btn-accent" data-act="rqDeclineDo"${sh.reason && !RQ.busy ? '' : ' disabled'}>${esc(t('rqDeclineSend'))}</button>
+      <button class="btn btn-quiet" data-act="close">${esc(t('cancel'))}</button>`;
+  }
+  return null;
+}
+async function rqDecide(r, action){
+  const b = await RQ.call(action);
+  if(!b.ok){ toast(RQ.errText(b), true); return false; }
+  ui.sheet = null; render();
+  toast(action.decision === 'decline' ? t('rqDoneDeclined', { first: first(provider(r.provider_id).name) }) : RQ.visitText(b.request || r, b));
+  return true;
+}
+document.addEventListener('click', async ev => {
+  const el = ev.target.closest('[data-act^="rq"]'); if(!el || el.disabled) return;
+  const k = el.dataset.act, d = el.dataset;
+  const find = id => RQ.list.find(x => x.id === id);
+  if(k === 'rqOpen'){ ui.sheet = { kind: 'rqNew', q: '', _fresh: true }; render(); return; }
+  if(k === 'rqPick'){ if(ui.sheet) { ui.sheet.memberId = d.id; ui.sheet._fresh = true; } render(); return; }
+  if(k === 'rqBack'){ if(ui.sheet) { ui.sheet.memberId = null; ui.sheet._fresh = true; } render(); return; }
+  if(k === 'rqSend'){
+    const sh = ui.sheet; if(!sh || !sh.memberId) return;
+    const n = document.getElementById('rq-note'), note = n ? n.value.trim() : '';
+    if(E.findSensitive && E.findSensitive(note)){ setTimeout(() => toast(t('rqErr_SENSITIVE'), true), 0); return; }
+    const b = await RQ.call({ type: 'create', memberId: sh.memberId, note });
+    if(!b.ok){ toast(RQ.errText(b), true); return; }
+    ui.sheet = null; render(); toast(t('rqSent', { first: first(member(sh.memberId).name) })); return;
+  }
+  if(k === 'rqCancel'){ const b = await RQ.call({ type: 'cancel', requestId: d.id }); if(!b.ok) toast(RQ.errText(b), true); else toast(t('rqCancelled')); return; }
+  if(k === 'rqAccept'){ const r = find(d.id); if(r) await rqDecide(r, { type: 'decide', requestId: r.id, decision: 'accept' }); return; }
+  if(k === 'rqOtherOpen'){ ui.sheet = { kind: 'rqOther', requestId: d.id, q: '', _fresh: true }; render(); return; }
+  if(k === 'rqOtherDo'){ const r = ui.sheet && find(ui.sheet.requestId); if(r) await rqDecide(r, { type: 'decide', requestId: r.id, decision: 'accept_other', memberId: d.member }); return; }
+  if(k === 'rqDeclineOpen'){ ui.sheet = { kind: 'rqDecline', requestId: d.id, _fresh: true }; render(); return; }
+  if(k === 'rqReason'){ if(ui.sheet){ const w = document.getElementById('rq-why'); ui.sheet.why = w ? w.value : ''; ui.sheet.reason = d.k; } render(); setTimeout(() => { const w = document.getElementById('rq-why'); if(w && ui.sheet && ui.sheet.why) w.value = ui.sheet.why; }, 0); return; }
+  if(k === 'rqDeclineDo'){
+    const sh = ui.sheet, r = sh && find(sh.requestId); if(!r || !sh.reason) return;
+    const w = document.getElementById('rq-why'), why = w ? w.value.trim() : '';
+    if(sh.reason === 'other' && !why){ setTimeout(() => toast(t('rqWhyNeededToast'), true), 0); if(w) w.focus(); return; }
+    if(E.findSensitive && E.findSensitive(why)){ setTimeout(() => toast(t('rqErr_SENSITIVE'), true), 0); return; }
+    await rqDecide(r, { type: 'decide', requestId: r.id, decision: 'decline', reason: sh.reason, reasonText: why });
+    return;
+  }
+  if(k === 'rqRemove'){
+    const pr = provider(d.p), m = member(d.m);
+    if(!window.confirm(t('rqRemoveAsk', { member: m.name, provider: pr.name }))) return;
+    const b = await RQ.call({ type: 'removeRegular', providerId: d.p, memberId: d.m });
+    if(!b.ok) toast(RQ.errText(b), true); else toast(t('rqRemoved', { member: m.name, first: first(pr.name) }));
+    return;
+  }
+  if(k === 'rqRegToggle'){ ui.rqRegOpen = !ui.rqRegOpen; return; }
+});
+Object.assign(T.en, {
+  rqMyRegulars:'My regular members', rqNoRegulars:'You have no regular members yet. Ask for a member you work with often.',
+  rqMyRequests:'My requests', rqAsk:'Request a member', rqCancel:'Cancel request', rqCancelled:'Request cancelled.',
+  rqStPending:'Waiting for coordinator', rqStAccepted:'Accepted', rqStOther:'Accepted: {member} instead', rqStDeclined:'Declined', rqStCancelled:'Cancelled',
+  rqAgeMin:'{n} min ago', rqAgeHr:'{n} h ago', rqAgeDay:'{n} days ago',
+  rqPickNote:'Pick a member you work with often. Your coordinator will decide.', rqNoMembers:'No members at your location.',
+  rqAlreadyReg:'Already one of your regular members', rqAlreadyAsked:'You already asked for this member', rqAlreadyRegOf:'Already a regular member of {first}',
+  rqAskFor:'Ask for {name}', rqAskNote:'If your coordinator accepts, {first} becomes one of your regular members. If {first} is here today, the visit is offered to you.',
+  rqNoteLabel:'Note for your coordinator (optional)', rqNoteHint:'For example: I have worked with them for a year.', rqNoteHelp:'No phone numbers, SSNs or emails.',
+  rqSend:'Send request', rqSent:'Request sent. Your coordinator will decide about {first}.',
+  rqPanel:'Member requests', rqNoneWaiting:'No requests waiting.', rqAsksFor:'{provider} asks for {member}',
+  rqAccept:'Accept: give {first}', rqOther:'Give someone else', rqDecline:'Decline', rqRegulars:'Regular members at this location ({n})',
+  rqRemoveLabel:'Remove {member} from {provider}’s regular members', rqRemoveAsk:'Remove {member} from {provider}’s regular members?', rqRemoved:'{member} is no longer a regular member of {first}.',
+  rqOtherTitle:'Give {first} another member', rqOtherNote:'{first} asked for {member}. Pick the member to give {first} instead. They become one of {first}’s regular members.',
+  rqDeclineTitle:'Decline {first}’s request for {member}', rqDec_needs:'Member’s needs', rqDec_staffing:'Staffing', rqDec_has_regular:'Member already has a regular provider', rqDec_other:'Other reason',
+  rqWhyNeeded:'Reason (needed)', rqWhyOptional:'More detail (optional)', rqWhyHelp:'{first} will see this. No phone numbers, SSNs or emails.', rqWhyNeededToast:'Please write the reason.',
+  rqDeclineSend:'Decline request', rqDoneDeclined:'Declined. {first} will see the reason.',
+  rqDoneAccepted:'{member} is now a regular member of {first}.', rqVisitOffered:'Today’s visit was offered to them.',
+  rqVisit_MEMBER_NOT_HERE:'{first} is not checked in, so no visit was offered today.', rqVisit_MEMBER_BUSY:'{first} is already with another provider today.',
+  rqVisit_NOT_CLOCKED_IN:'{prov} is not clocked in, so no visit was offered today.', rqVisit_SAME_PROVIDER:'{first} is already with {prov}.',
+  rqVisit_other:'Today’s visit was not offered (check the board).',
+  rqErr_ALREADY_REGULAR:'That member is already one of your regular members.', rqErr_ALREADY_ASKED:'You already asked for that member.',
+  rqErr_TOO_MANY:'You have {max} requests waiting. Wait for your coordinator, or cancel one.', rqErr_ALREADY_DECIDED:'This request was already decided.',
+  rqErr_SENSITIVE:'Please remove phone numbers, SSNs and emails.', rqErr_NOT_ALLOWED:'You can’t do that.', rqErr_NOT_FOUND:'Not found. Pull down to refresh.',
+  rqErr_NET:'No connection. Try again.', rqErrGeneric:'That didn’t work. Try again.', regTag:'Regular', regLine:'Regular: {names}'
+});
 
 /* ---------- events ---------- */
 document.addEventListener('click', async ev => {
