@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-8mgi5rxK4wb8B+E1rwX8yT3vEqMX/CHkJtCJvm6F2O8=' 'sha256-jeuY1DYM7V8qH8iTXTW7rAhONoiKkwDOuRnSuI8WINc=' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://ddlyuiiiaxsgpinxtucx.supabase.co; connect-src https://ddlyuiiiaxsgpinxtucx.supabase.co wss://ddlyuiiiaxsgpinxtucx.supabase.co; media-src 'self' blob:; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-8mgi5rxK4wb8B+E1rwX8yT3vEqMX/CHkJtCJvm6F2O8=' 'sha256-B80pC/7JSNg8seD0mwGoTd53Je9q5YN1RhLoVt9vwZI=' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://ddlyuiiiaxsgpinxtucx.supabase.co; connect-src https://ddlyuiiiaxsgpinxtucx.supabase.co wss://ddlyuiiiaxsgpinxtucx.supabase.co; media-src 'self' blob:; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; upgrade-insecure-requests">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
@@ -3264,9 +3264,10 @@ en:{
   pushTurnOn:'Turn on alerts', pushBusy:'Turning on…', pushNotNow:'Not now', pushTurnOff:'Turn off', pushOnLine:'Alerts are on for this phone.',
   pushOnToast:'Alerts are on. You will get one when you are given a member.', pushOffToast:'Alerts are off for this phone.',
   pushFail:'Could not turn on alerts. Check your internet and try again.',
+  pushOffLine:'Alerts are off on this phone.', pushShow:'Turn on', pushUnsup:'This browser can\u2019t show alerts. Open the app in Chrome instead (copy the link into Chrome), then tap \u201cTurn on alerts\u201d.', pushUnsupIos:'This browser can\u2019t show alerts. Open the app in Safari, add it to your Home Screen (Share button, then \u201cAdd to Home Screen\u201d), open it from there and tap \u201cTurn on alerts\u201d.',
   pushDenied:'Alerts are blocked for this app. To get them, allow notifications for this site in your phone settings.',
   pushIosLead:'On iPhone, alerts work after you add this app to your Home Screen:', pushIos1:'Tap the Share button (the square with an arrow).',
-  pushIos2:'Tap “Add to Home Screen”, then “Add”.', pushIos3:'Open City Radius from your Home Screen, sign in, and tap “Turn on alerts”.',
+  pushIos2:'Tap “Add to Home Screen”, then “Add”.', pushIos3:'Open City Radius from the new Home Screen icon (not from Safari), sign in, and tap “Turn on alerts”.',
   sbRoleSu:'Super user', sbRoleSuLong:'Super user (HR, coordinator and provider)', sbRolePrimary:'Primary coordinator', sbRoleAsst:'Assistant coordinator',
   sbAllSites:'All sites', sbChange:'Change', sbEditTitle:'Change {name}', sbSaveLogin:'Save', sbFType:'Coordinator type', sbFProv:'Their provider record (optional)',
   sbFProvNone:'None (does not clock in)', sbSuHelp:'A super user can work as HR, as the coordinator of any site, and clock in as their own provider. Give this only to people who run the program.',
@@ -6754,6 +6755,7 @@ document.addEventListener('click', async ev => {
     case 'pushOn': await PUSH.on(); break;
     case 'pushOff': await PUSH.off(); break;
     case 'pushNotNow': PUSH.notNow(); break;
+    case 'pushShow': PUSH.show(); break;
     case 'suOpen': ui.sheet = {kind:'suRole', _fresh:true}; render(); break;
     case 'suPick': SU.pick(d.r, d.site || null); break;
     case 'geoEdit': case 'geoHere': case 'geoSave': case 'geoClear': case 'geoCancel': case 'geoOnly': case 'geoDl': await geoAct(d.act, d); break;
@@ -7775,15 +7777,22 @@ const PUSH = {
     if(!quiet){ toast(t('pushOffToast')); render(); }
   },
   notNow(){ LS.set('pushNotNow', today()); render(); },
+  show(){ LS.set('pushNotNow', ''); render(); setTimeout(() => { const c = document.querySelector('.push-card'); if(c){ c.scrollIntoView({ block: 'center' }); const h = document.getElementById('push-h'); if(h){ h.setAttribute('tabindex', '-1'); h.focus(); } } }, 50); },
   box(pos){
     if(!(ui.role === 'provider' && me() && SB.me && SB.me.provider_id === ui.meId)) return '';
     if(PUSH.state === 'unknown'){ setTimeout(PUSH.check, 0); return ''; }
     const st = PUSH.state;
-    if(pos === 'bottom') return st === 'on' ? `<p class="push-on">${I.bell}<span>${esc(t('pushOnLine'))}</span><button class="btn btn-sm btn-quiet" data-act="pushOff">${esc(t('pushTurnOff'))}</button></p>` : '';
-    if(st === 'on' || st === 'unsupported' || LS.get('pushNotNow', '') === today()) return '';
+    const hidden = LS.get('pushNotNow', '') === today();
+    if(pos === 'bottom'){
+      if(st === 'on') return `<p class="push-on">${I.bell}<span>${esc(t('pushOnLine'))}</span><button class="btn btn-sm btn-quiet" data-act="pushOff">${esc(t('pushTurnOff'))}</button></p>`;
+      // T-56: after "Not now" the card is hidden for the day; this line keeps a way back to it
+      return hidden && st !== 'busy' ? `<p class="push-on push-off">${I.bell}<span>${esc(t('pushOffLine'))}</span><button class="btn btn-sm btn-quiet" data-act="pushShow">${esc(t('pushShow'))}</button></p>` : '';
+    }
+    if(st === 'on' || hidden) return '';
     let body;
     if(st === 'ios_home') body = `<p>${esc(t('pushIosLead'))}</p><ol class="push-steps"><li>${esc(t('pushIos1'))}</li><li>${esc(t('pushIos2'))}</li><li>${esc(t('pushIos3'))}</li></ol>`;
     else if(st === 'denied') body = `<p>${esc(t('pushDenied'))}</p>`;
+    else if(st === 'unsupported') body = `<p>${esc(t(PUSH.ios() ? 'pushUnsupIos' : 'pushUnsup'))}</p>`;
     else body = `<p>${esc(t('pushLead'))}</p><button class="btn btn-go" data-act="pushOn"${st === 'busy' ? ' disabled' : ''}>${I.bell}${esc(t(st === 'busy' ? 'pushBusy' : 'pushTurnOn'))}</button>`;
     return `<section class="panel push-card" aria-labelledby="push-h"><h2 id="push-h">${esc(t('pushTitle'))}</h2>${body}<button class="btn btn-quiet" data-act="pushNotNow">${esc(t('pushNotNow'))}</button></section>`;
   }
