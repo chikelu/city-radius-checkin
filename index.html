@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-8mgi5rxK4wb8B+E1rwX8yT3vEqMX/CHkJtCJvm6F2O8=' 'sha256-IqvoCDtToEojpLoUEMlxjb/NMaU2EKhBQlTHSPmMXqQ=' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://ddlyuiiiaxsgpinxtucx.supabase.co; connect-src https://ddlyuiiiaxsgpinxtucx.supabase.co wss://ddlyuiiiaxsgpinxtucx.supabase.co; media-src 'self' blob:; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-8mgi5rxK4wb8B+E1rwX8yT3vEqMX/CHkJtCJvm6F2O8=' 'sha256-lVrMJ27QtUPmOL186dijbNUH6kT686p8QSTj/9P6GO0=' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://ddlyuiiiaxsgpinxtucx.supabase.co; connect-src https://ddlyuiiiaxsgpinxtucx.supabase.co wss://ddlyuiiiaxsgpinxtucx.supabase.co; media-src 'self' blob:; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; upgrade-insecure-requests">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
@@ -7305,6 +7305,21 @@ const SB = {
     }catch(e){ (SB.listeners[col] || []).forEach(l => l.err && l.err(e)); }
   },
   reloadOps(){ SB.OPS.forEach(col => { if(SB.listeners[col]) SB.reload(col); }); },
+  // T-59: light refresh, today's records only (live updates can drop on phones and tablets)
+  async refreshToday(){
+    const d = today();
+    for(const col of SB.OPS){
+      if(!SB.listeners[col]) continue;
+      try{
+        const docs = await SB.fetch(col, [['date', '>=', d]], null, 0);
+        const m = SB.cache[col] = SB.cache[col] || new Map();
+        const fresh = new Set(docs.map(x => x.id));
+        for(const [id, x] of m){ if(x && x.date >= d && !fresh.has(id)) m.delete(id); }
+        docs.forEach(x => m.set(x.id, x));
+        SB.emit(col);
+      }catch(e){}
+    }
+  },
   later(key, fn){ clearTimeout(SB.timers[key]); SB.timers[key] = setTimeout(fn, 300); },
   subscribe(table, onChange){
     if(SB.channels[table]) return;
@@ -7774,6 +7789,13 @@ const PV = {
   }
 };/*END-SBAUTH*/
 // T-34 lock-screen alerts (Web Push). The phone's own push service; no phone number or email. Prod build only.
+// T-59: the coordinator's board refreshes itself every minute while it is on screen
+setInterval(() => {
+  if(BACKEND !== 'supabase' || typeof SB === 'undefined' || !SB.client || !SB.me || SB.blocked) return;
+  if(ui.role !== 'coordinator' || document.visibilityState !== 'visible') return;
+  const el = document.activeElement; if(ui.sheet || (el && /INPUT|TEXTAREA|SELECT/.test(el.tagName))) return; // don't disturb a form
+  SB.refreshToday(); if(typeof RQ !== 'undefined' && RQ.started) RQ.pull();
+}, 60000);
 const PUSH = {
   KEY: 'BPxbOG5_qnH3r6b7TvkwpY3JMA2TGbaA0KCK2zl16m-s5lXdps4zwV1058_JrtVw2Ik7rJoxGONmUa-mX2bfgF8', // VAPID public key (not secret)
   state: 'unknown', reg: null, sub: null, checkedFor: null,
