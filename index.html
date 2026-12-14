@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-8mgi5rxK4wb8B+E1rwX8yT3vEqMX/CHkJtCJvm6F2O8=' 'sha256-B80pC/7JSNg8seD0mwGoTd53Je9q5YN1RhLoVt9vwZI=' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://ddlyuiiiaxsgpinxtucx.supabase.co; connect-src https://ddlyuiiiaxsgpinxtucx.supabase.co wss://ddlyuiiiaxsgpinxtucx.supabase.co; media-src 'self' blob:; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-8mgi5rxK4wb8B+E1rwX8yT3vEqMX/CHkJtCJvm6F2O8=' 'sha256-IqvoCDtToEojpLoUEMlxjb/NMaU2EKhBQlTHSPmMXqQ=' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://ddlyuiiiaxsgpinxtucx.supabase.co; connect-src https://ddlyuiiiaxsgpinxtucx.supabase.co wss://ddlyuiiiaxsgpinxtucx.supabase.co; media-src 'self' blob:; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; upgrade-insecure-requests">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
@@ -6185,7 +6185,7 @@ function coordView(){
     ${fixN ? fixSec.replace('fl-sec"', 'fl-sec fl-fix-top"') : fixSec}
     <div class="cols">
       <section class="panel fl-sec" data-fl="wait" id="fl-wait"><h2 tabindex="-1">${esc(t('cWaiting'))} <span class="pill pill-count num">${b.waiting.length}</span></h2>${waiting}${later}</section>
-      <section class="panel fl-sec" data-fl="prov" id="fl-prov"><h2 tabindex="-1">${esc(t('providers'))} <span class="pill pill-count num">${working.length}</span></h2>${alertsLine(working)}${provs}</section>
+      <section class="panel fl-sec" data-fl="prov" id="fl-prov"><h2 tabindex="-1">${esc(t('providers'))} <span class="pill pill-count num">${working.length}</span></h2>${alertsLine(working)}${provs}${drvBox(s.id)}</section>
     </div>
     <section class="panel fl-sec" data-fl="log" id="fl-log"><h2 tabindex="-1">${esc(t('activity'))}</h2>${log}</section>
     </div>
@@ -6402,7 +6402,7 @@ function sheetBody(sh){
 // accepts it with another member, or declines it. Changes go through the "requests" Edge Function;
 // the page only reads member_requests / caseloads (row-level security limits what each person sees).
 const RQ = {
-  list: [], cases: [], loaded: false, started: false, busy: false,
+  list: [], cases: [], drivers: [], loaded: false, started: false, busy: false,
   on(){ return BACKEND === 'supabase' && typeof SB !== 'undefined' && SB.client && SB.me; },
   start(){
     if(RQ.started || !RQ.on()) return; RQ.started = true;
@@ -6414,10 +6414,12 @@ const RQ = {
   async pull(){
     try{
       const since = new Date(Date.now() - 21 * 86400000).toISOString();
-      const [a, b] = await Promise.all([
+      const [a, b, dv] = await Promise.all([
         SB.client.from('member_requests').select('*').or('status.eq.pending,updated_at.gte.' + since).order('created_at', { ascending: false }).limit(300),
-        SB.client.from('caseloads').select('provider_id, member_id, site_id, active, added_at').eq('active', true).limit(2000)
+        SB.client.from('caseloads').select('provider_id, member_id, site_id, active, added_at').eq('active', true).limit(2000),
+        SB.client.from('providers').select('id').eq('drives', true).limit(500)
       ]);
+      if(!dv.error) RQ.drivers = (dv.data || []).map(x => x.id);
       if(!a.error) RQ.list = a.data || [];
       if(!b.error) RQ.cases = b.data || [];
       RQ.loaded = true; render();
@@ -6444,10 +6446,15 @@ const RQ = {
     const m = member(r.assigned_member_id || r.member_id), pr = provider(r.provider_id);
     const base = t('rqDoneAccepted', { member: m.name, first: first(pr.name) });
     if(!b.visit) return base;
-    if(b.visit.offered) return base + ' ' + t('rqVisitOffered');
+    if(b.visit.started) return base + ' ' + t(b.visit.checkedIn ? 'rqVisitInStarted' : 'rqVisitStarted', { first: first(m.name), prov: first(pr.name) });
+    if(b.visit.offered) return base + ' ' + t(b.visit.checkedIn ? 'rqVisitInOffered' : 'rqVisitOffered', { first: first(m.name), prov: first(pr.name) });
     const k = 'rqVisit_' + b.visit.code; return base + ' ' + (t(k) !== k ? t(k, { first: first(m.name), prov: first(pr.name) }) : t('rqVisit_other'));
   }
 };
+// T-58: is the member checked in (and not checked out) today? / does the provider already have them today?
+function rqHere(memberId){ const d = today(); return (state.checkins || []).some(c => c.memberId === memberId && c.date === d && !c.checkedOutAt); }
+function rqWith(providerId, memberId){ const d = today(); return (state.assignments || []).some(a => a.date === d && a.providerId === providerId && a.memberId === memberId && (a.status === 'offered' || a.status === 'active' || a.status === 'ended')); }
+function rqIsToday(iso){ return !!iso && E.dateKey(Date.parse(iso)) === today(); }
 function rqAge(iso){ const min = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000)); return min < 60 ? t('rqAgeMin', { n: min }) : min < 1440 ? t('rqAgeHr', { n: Math.round(min / 60) }) : t('rqAgeDay', { n: Math.round(min / 1440) }); }
 function rqStatusLine(r){
   if(r.status === 'pending') return `<span class="pill pill-offer">${esc(t('rqStPending'))}</span>`;
@@ -6483,12 +6490,12 @@ function rqCoordPanel(siteId){
   RQ.start();
   const pend = RQ.pendingAt(siteId);
   const cases = RQ.cases.filter(c => c.site_id === siteId);
-  if(!pend.length && !cases.length) return '';
   const rows = pend.map(r => {
-    const pr = provider(r.provider_id), m = member(r.member_id), dis = RQ.busy ? ' disabled' : '';
+    const pr = provider(r.provider_id), m = member(r.member_id), dis = RQ.busy ? ' disabled' : '', here = rqHere(m.id);
     return `<div class="row rq-row"><div class="row-top"><b>${esc(t('rqAsksFor', { provider: pr.name, member: m.name }))}</b><span class="pill pill-count num">${esc(rqAge(r.created_at))}</span></div>
-      ${r.note ? `<p class="meta">“${esc(r.note)}”</p>` : ''}
-      <div class="row-actions"><button class="btn btn-sm primary" data-act="rqAccept" data-id="${esc(r.id)}"${dis}>${esc(t('rqAccept', { first: first(m.name) }))}</button>
+      ${r.note ? `<p class="meta">“${esc(r.note)}”</p>` : ''}<p class="meta">${esc(t(here ? 'rqIsHere' : 'rqNotHere', { first: first(m.name) }))}</p>
+      <div class="row-actions"><button class="btn btn-sm primary" data-act="rqAccept" data-id="${esc(r.id)}" data-here="1"${dis}>${esc(t(here ? 'rqAcceptStart' : 'rqAcceptInStart', { first: first(m.name) }))}</button>
+      <button class="btn btn-sm" data-act="rqAccept" data-id="${esc(r.id)}" data-here="0"${dis}>${esc(t('rqAcceptOnly'))}</button>
       <button class="btn btn-sm" data-act="rqOtherOpen" data-id="${esc(r.id)}"${dis}>${esc(t('rqOther'))}</button>
       <button class="btn btn-sm" data-act="rqDeclineOpen" data-id="${esc(r.id)}"${dis}>${esc(t('rqDecline'))}</button></div></div>`;
   }).join('');
@@ -6496,9 +6503,28 @@ function rqCoordPanel(siteId){
   cases.forEach(c => { (byProv[c.provider_id] = byProv[c.provider_id] || []).push(c.member_id); });
   const regList = Object.keys(byProv).map(pid => ({ p: provider(pid), ms: byProv[pid].map(member) })).sort((a, b) => a.p.name.localeCompare(b.p.name))
     .map(x => `<div class="rq-reg"><b>${esc(x.p.name)}</b><span class="chips">${x.ms.sort((a, b) => a.name.localeCompare(b.name)).map(m => `<span class="pill pill-serving">${esc(m.name)}<button class="rq-x" data-act="rqRemove" data-p="${esc(x.p.id)}" data-m="${esc(m.id)}" aria-label="${esc(t('rqRemoveLabel', { member: m.name, provider: x.p.name }))}" title="${esc(t('rqRemoveLabel', { member: m.name, provider: x.p.name }))}">×</button></span>`).join('')}</span></div>`).join('');
+  const late = RQ.list.filter(r => r.site_id === siteId && (r.status === 'accepted' || r.status === 'accepted_other') && rqIsToday(r.decided_at)
+    && !rqWith(r.provider_id, r.assigned_member_id || r.member_id));
+  const lateRows = late.map(r => { const pr = provider(r.provider_id), m = member(r.assigned_member_id || r.member_id), here = rqHere(m.id);
+    return `<div class="row rq-row"><div class="row-top"><b>${esc(t('rqLateLine', { member: m.name, provider: pr.name }))}</b></div><p class="meta">${esc(t(here ? 'rqIsHere' : 'rqNotHere', { first: first(m.name) }))}</p>
+      <div class="row-actions"><button class="btn btn-sm primary" data-act="rqCheckInGive" data-id="${esc(r.id)}"${RQ.busy ? ' disabled' : ''}>${esc(t(here ? 'rqStartNow' : 'rqCheckInStart', { first: first(m.name), prov: first(pr.name) }))}</button></div></div>`; }).join('');
+  if(!pend.length && !cases.length && !late.length) return '';
   return `<section class="panel rq-panel" id="rq-panel" aria-labelledby="rq-ph"><h2 id="rq-ph" tabindex="-1">${esc(t('rqPanel'))} <span class="pill ${pend.length ? 'pill-offer' : 'pill-count'} num">${pend.length}</span></h2>
     ${rows || `<p class="empty">${esc(t('rqNoneWaiting'))}</p>`}
+    ${late.length ? `<h3 class="rq-sub">${esc(t('rqLateTitle', { n: late.length }))}</h3><p class="note">${esc(t('rqLateNote'))}</p>${lateRows}` : ''}
     ${cases.length ? `<details class="later"${ui.rqRegOpen ? ' open' : ''}><summary data-act="rqRegToggle">${esc(t('rqRegulars', { n: cases.length }))}</summary>${regList}</details>` : ''}</section>`;
+}
+// T-57: providers who also drive members home skip the idle sign-off; they end their own day (or the cutoff does)
+function drvBox(siteId){
+  if(!RQ.on() || (ui.role !== 'coordinator' && ui.role !== 'hr')) return '';
+  RQ.start();
+  const ps = (state.roster.providers || []).filter(p => p.siteId === siteId && p.active !== false).sort((a, b) => a.name.localeCompare(b.name));
+  if(!ps.length) return '';
+  const n = ps.filter(p => RQ.drivers.indexOf(p.id) >= 0).length;
+  return `<details class="later drv-box"${ui.drvOpen ? ' open' : ''}><summary data-act="rqDrvToggle">${esc(t('drvTitle', { n }))}</summary>
+    <p class="note">${esc(t('drvNote'))}</p>
+    ${ps.map(p => { const on = RQ.drivers.indexOf(p.id) >= 0;
+      return `<button class="opt" aria-pressed="${on}" data-act="rqDriver" data-id="${esc(p.id)}" data-on="${on ? '0' : '1'}"${RQ.busy ? ' disabled' : ''}><span class="avatar">${esc(initials(p.name))}</span><span class="grow">${esc(p.name)}<small>${esc(t(on ? 'drvOn' : 'drvOff'))}</small></span></button>`; }).join('')}</details>`;
 }
 function rqSheet(sh){
   if(sh.kind === 'rqNew'){
@@ -6562,9 +6588,10 @@ document.addEventListener('click', async ev => {
     ui.sheet = null; render(); toast(t('rqSent', { first: first(member(sh.memberId).name) })); return;
   }
   if(k === 'rqCancel'){ const b = await RQ.call({ type: 'cancel', requestId: d.id }); if(!b.ok) toast(RQ.errText(b), true); else toast(t('rqCancelled')); return; }
-  if(k === 'rqAccept'){ const r = find(d.id); if(r) await rqDecide(r, { type: 'decide', requestId: r.id, decision: 'accept' }); return; }
+  if(k === 'rqAccept'){ const r = find(d.id); const go = d.here === '1'; if(r) await rqDecide(r, { type: 'decide', requestId: r.id, decision: 'accept', here: go, start: go }); return; }
+  if(k === 'rqCheckInGive'){ const r = find(d.id); if(!r) return; const b = await RQ.call({ type: 'checkInGive', requestId: r.id, start: true }); if(!b.ok){ toast(RQ.errText(b), true); return; } toast(RQ.visitText(b.request || r, b).replace(t('rqDoneAccepted', { member: member((b.request || r).assigned_member_id || r.member_id).name, first: first(provider(r.provider_id).name) }) + ' ', '')); return; }
   if(k === 'rqOtherOpen'){ ui.sheet = { kind: 'rqOther', requestId: d.id, q: '', _fresh: true }; render(); return; }
-  if(k === 'rqOtherDo'){ const r = ui.sheet && find(ui.sheet.requestId); if(r) await rqDecide(r, { type: 'decide', requestId: r.id, decision: 'accept_other', memberId: d.member }); return; }
+  if(k === 'rqOtherDo'){ const r = ui.sheet && find(ui.sheet.requestId); if(r) await rqDecide(r, { type: 'decide', requestId: r.id, decision: 'accept_other', memberId: d.member, here: false, start: rqHere(d.member) }); return; }
   if(k === 'rqDeclineOpen'){ ui.sheet = { kind: 'rqDecline', requestId: d.id, _fresh: true }; render(); return; }
   if(k === 'rqReason'){ if(ui.sheet){ const w = document.getElementById('rq-why'); ui.sheet.why = w ? w.value : ''; ui.sheet.reason = d.k; } render(); setTimeout(() => { const w = document.getElementById('rq-why'); if(w && ui.sheet && ui.sheet.why) w.value = ui.sheet.why; }, 0); return; }
   if(k === 'rqDeclineDo'){
@@ -6583,6 +6610,13 @@ document.addEventListener('click', async ev => {
     return;
   }
   if(k === 'rqRegToggle'){ ui.rqRegOpen = !ui.rqRegOpen; return; }
+  if(k === 'rqDrvToggle'){ ui.drvOpen = !ui.drvOpen; return; }
+  if(k === 'rqDriver'){
+    const on = d.on === '1', pr = provider(d.id);
+    const b = await RQ.call({ type: 'setDriver', providerId: d.id, on });
+    if(!b.ok) toast(RQ.errText(b), true); else toast(t(on ? 'drvSetOn' : 'drvSetOff', { first: first(pr.name) }));
+    return;
+  }
 });
 Object.assign(T.en, {
   rqMyRegulars:'My regular members', rqNoRegulars:'You have no regular members yet. Ask for a member you work with often.',
@@ -6597,18 +6631,27 @@ Object.assign(T.en, {
   rqPanel:'Member requests', rqNoneWaiting:'No requests waiting.', rqAsksFor:'{provider} asks for {member}',
   rqAccept:'Accept: give {first}', rqOther:'Give someone else', rqDecline:'Decline', rqRegulars:'Regular members at this location ({n})',
   rqRemoveLabel:'Remove {member} from {provider}’s regular members', rqRemoveAsk:'Remove {member} from {provider}’s regular members?', rqRemoved:'{member} is no longer a regular member of {first}.',
-  rqOtherTitle:'Give {first} another member', rqOtherNote:'{first} asked for {member}. Pick the member to give {first} instead. They become one of {first}’s regular members.',
+  rqOtherTitle:'Give {first} another member', rqOtherNote:'{first} asked for {member}. Pick the member to give {first} instead. They become one of {first}’s regular members, and if they are checked in, the visit starts now.',
   rqDeclineTitle:'Decline {first}’s request for {member}', rqDec_needs:'Member’s needs', rqDec_staffing:'Staffing', rqDec_has_regular:'Member already has a regular provider', rqDec_other:'Other reason',
   rqWhyNeeded:'Reason (needed)', rqWhyOptional:'More detail (optional)', rqWhyHelp:'{first} will see this. No phone numbers, SSNs or emails.', rqWhyNeededToast:'Please write the reason.',
   rqDeclineSend:'Decline request', rqDoneDeclined:'Declined. {first} will see the reason.',
   rqDoneAccepted:'{member} is now a regular member of {first}.', rqVisitOffered:'Today’s visit was offered to them.',
+  rqVisitStarted:'{prov}’s visit with {first} has started.', rqVisitInStarted:'{first} is checked in and the visit with {prov} has started.',
+  rqVisitInOffered:'{first} is checked in and offered to {prov}.',
+  rqIsHere:'{first} is checked in.', rqNotHere:'{first} is not checked in yet.',
+  rqAcceptStart:'Accept and start visit', rqAcceptInStart:'Accept, check in {first} and start', rqAcceptOnly:'Accept only (not here today)',
+  rqLateTitle:'Accepted today, no visit yet ({n})', rqLateNote:'These were accepted but the member was not checked in. If they are here, one tap checks them in and starts the visit.',
+  rqLateLine:'{member} with {provider}', rqCheckInStart:'Check in {first} and start with {prov}', rqStartNow:'Start {first} with {prov}',
+  rqErr_NOT_ACCEPTED:'This request is not accepted.',
   rqVisit_MEMBER_NOT_HERE:'{first} is not checked in, so no visit was offered today.', rqVisit_MEMBER_BUSY:'{first} is already with another provider today.',
   rqVisit_NOT_CLOCKED_IN:'{prov} is not clocked in, so no visit was offered today.', rqVisit_SAME_PROVIDER:'{first} is already with {prov}.',
   rqVisit_other:'Today’s visit was not offered (check the board).',
   rqErr_ALREADY_REGULAR:'That member is already one of your regular members.', rqErr_ALREADY_ASKED:'You already asked for that member.',
   rqErr_TOO_MANY:'You have {max} requests waiting. Wait for your coordinator, or cancel one.', rqErr_ALREADY_DECIDED:'This request was already decided.',
   rqErr_SENSITIVE:'Please remove phone numbers, SSNs and emails.', rqErr_NOT_ALLOWED:'You can’t do that.', rqErr_NOT_FOUND:'Not found. Pull down to refresh.',
-  rqErr_NET:'No connection. Try again.', rqErrGeneric:'That didn’t work. Try again.', regTag:'Regular', regLine:'Regular: {names}'
+  rqErr_NET:'No connection. Try again.',
+  drvTitle:'Drivers ({n})', drvNote:'Providers who drive members home after the last member leaves. The app does not end their day early; they tap End my day when they are back, or the day ends at the cutoff. Tap a name to switch.',
+  drvOn:'Driver: ends own day', drvOff:'Not a driver', drvSetOn:'{first} is marked as a driver. The app won\u2019t end {first}\u2019s day early.', drvSetOff:'{first} is no longer marked as a driver.', rqErrGeneric:'That didn’t work. Try again.', regTag:'Regular', regLine:'Regular: {names}'
 });
 
 /* ---------- events ---------- */
